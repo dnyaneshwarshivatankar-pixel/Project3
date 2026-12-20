@@ -151,6 +151,70 @@ def index():
     )
 
 
+@app.route("/dashboard")
+def dashboard():
+    db = get_db()
+
+    # Summary cards
+    summary = db.execute(
+        """
+        SELECT COUNT(*) AS total,
+               COALESCE(AVG(salary), 0) AS avg_salary,
+               COALESCE(SUM(salary), 0) AS payroll,
+               COALESCE(MAX(salary), 0) AS max_salary
+        FROM employees
+        """
+    ).fetchone()
+
+    # Employees and average salary per department
+    dept_rows = db.execute(
+        """
+        SELECT department, COUNT(*) AS cnt, AVG(salary) AS avg_salary
+        FROM employees
+        GROUP BY department
+        ORDER BY department
+        """
+    ).fetchall()
+
+    # Salary distribution buckets
+    bucket_rows = db.execute(
+        """
+        SELECT CASE
+                 WHEN salary < 40000 THEN 'Below 40k'
+                 WHEN salary < 60000 THEN '40k - 59k'
+                 WHEN salary < 80000 THEN '60k - 79k'
+                 ELSE '80k and above'
+               END AS bucket,
+               COUNT(*) AS cnt
+        FROM employees
+        GROUP BY bucket
+        """
+    ).fetchall()
+    bucket_order = ["Below 40k", "40k - 59k", "60k - 79k", "80k and above"]
+    bucket_map = {r["bucket"]: r["cnt"] for r in bucket_rows}
+
+    # Top 5 earners
+    top_rows = db.execute(
+        "SELECT name, salary FROM employees ORDER BY salary DESC LIMIT 5"
+    ).fetchall()
+
+    return render_template(
+        "dashboard.html",
+        total=summary["total"],
+        avg_salary=summary["avg_salary"],
+        payroll=summary["payroll"],
+        max_salary=summary["max_salary"],
+        dept_count=len(dept_rows),
+        dept_labels=[r["department"] for r in dept_rows],
+        dept_counts=[r["cnt"] for r in dept_rows],
+        dept_avg_salaries=[round(r["avg_salary"], 2) for r in dept_rows],
+        bucket_labels=bucket_order,
+        bucket_counts=[bucket_map.get(b, 0) for b in bucket_order],
+        top_labels=[r["name"] for r in top_rows],
+        top_salaries=[r["salary"] for r in top_rows],
+    )
+
+
 @app.route("/add", methods=["POST"])
 def add():
     data, error = read_form()
